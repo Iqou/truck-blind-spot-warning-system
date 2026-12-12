@@ -1,0 +1,24 @@
+# Python environment, caches, and model weights downloaded from Ultralytics
+.venv/
+__pycache__/
+*.py[cod]
+/yolo11n.pt
+/runs/
+
+# Arduino build artifacts
+/build/
+/out/
+*.bin
+*.elf
+*.hex
+*.map
+*.uf2
+
+# Local credentials and editor files
+.env
+.env.*
+secrets.h
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
