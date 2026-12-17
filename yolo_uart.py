@@ -17,26 +17,38 @@ WINDOW = "Ultrasonic + YOLO"
 SIDES = ("LEFT", "RIGHT")
 CAMERA_SIZE = (1024, 768)  # Preserve the USB webcam's full 4:3 view.
 PREVIEW_BOUNDS = (1280, 720)
+DETECTION_STYLES = {
+    0: ("PERSON", (0, 255, 0)),
+    2: ("CAR", (0, 165, 255)),
+    3: ("MOTORCYCLE", (255, 170, 0)),
+}
 
 
-def classify(model, frame, split, confidence, swap_sides, active):
+def classify(model, frame, split, thresholds, swap_sides, active):
     result = model.predict(
-        frame, classes=[0], conf=confidence, imgsz=640, verbose=False
+        frame, classes=list(DETECTION_STYLES), conf=min(thresholds.values()),
+        imgsz=640, verbose=False,
     )[0]
-    found = [False, False]
+    found = [set(), set()]
     for box in result.boxes:
+        class_id = int(box.cls.item())
+        confidence = box.conf.item()
+        threshold = thresholds.get(class_id)
+        if threshold is None or confidence < threshold:
+            continue
         x1, y1, x2, y2 = box.xyxy[0].tolist()
         side = int((x1 + x2) / 2 >= split)
         if swap_sides:
             side = 1 - side
         if not active[side]:
             continue
-        found[side] = True
-        cv2.rectangle(frame, (int(x1), int(y1)), (int(x2), int(y2)), (0, 255, 0), 2)
+        label, color = DETECTION_STYLES[class_id]
+        found[side].add(label)
+        cv2.rectangle(frame, (int(x1), int(y1)), (int(x2), int(y2)), color, 2)
         cv2.putText(
-            frame, f"{SIDES[side]} person {box.conf.item():.2f}",
+            frame, f"{SIDES[side]} {label} {confidence:.2f}",
             (int(x1), max(20, int(y1) - 8)),
-            cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 2,
+            cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2,
         )
     return found
 
@@ -55,25 +67,31 @@ def reply_to_check(message, uart, model, frame, args):
     print(f"CHECK {identifier}: left {left_cm} cm, right {right_cm} cm", flush=True)
     states = ["UNKNOWN" if triggered else "NOT_CHECKED" for triggered in active]
     detection_frame = None
+    vehicles = []
     if frame is not None:
         snapshot = frame.copy()
+        thresholds = {0: args.confidence, 2: args.car_confidence, 3: args.motorcycle_confidence}
         try:
             found = classify(
                 model, snapshot, snapshot.shape[1] * args.split,
-                args.confidence, args.swap_sides, active,
+                thresholds, args.swap_sides, active,
             )
         except Exception as exc:
             print(f"Inference error: {exc}", flush=True)
         else:
             if any(found):
                 detection_frame = snapshot
-            for side, triggered in enumerate(active):
-                if triggered:
-                    states[side] = "PERSON" if found[side] else "NO_PERSON"
+            for side, labels in enumerate(found):
+                if active[side]:
+                    # The UART result controls the person alarm. Vehicles are shown locally.
+                    states[side] = "PERSON" if "PERSON" in labels else "NO_PERSON"
+                vehicles.extend(f"{SIDES[side]} {label}" for label in sorted(labels - {"PERSON"}))
 
     response = f"RESULT,{identifier},{states[0]},{states[1]}"
     uart.write(f"{response}\n".encode("ascii"))
     print(response, flush=True)
+    if vehicles:
+        print(f"VEHICLES {identifier}: {', '.join(vehicles)}", flush=True)
     return f"Last check: L={states[0]} R={states[1]}", detection_frame
 
 
@@ -159,19 +177,33 @@ def run_session(uart, camera, model, args):
             show_preview(frame, args, status, motion_sides)
         else:
             time.sleep(0.05)
-        if cv2.waitKey(1) & 0xFF == ord("q"):
+        key = cv2.waitKey(1) & 0xFF
+        if key == ord("q"):
             return
+        if acknowledged and key in (ord("b"), ord("B")):
+            uart.write(b"BUZZER,TOGGLE\n")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Detect people with YOLO when an ESP32 ultrasonic sensor triggers.")
+    parser = argparse.ArgumentParser(description="Detect people, cars, and motorcycles on ESP32 ultrasonic triggers.")
     parser.add_argument("--port", required=True, help="ESP32 serial port, such as COM3")
     parser.add_argument("--camera", type=int, default=0, help="OpenCV camera index")
     parser.add_argument(
         "--camera-size", type=int, nargs=2, metavar=("WIDTH", "HEIGHT"),
         default=CAMERA_SIZE, help="Requested capture size (default: %(default)s)",
     )
-    parser.add_argument("--confidence", type=float, default=0.5)
+    parser.add_argument(
+        "--confidence", "--person-confidence", type=float, default=0.5,
+        help="Person confidence threshold (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--car-confidence", type=float, default=0.70,
+        help="Car confidence threshold (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--motorcycle-confidence", type=float, default=0.70,
+        help="Motorcycle confidence threshold (default: %(default)s)",
+    )
     parser.add_argument("--split", type=float, default=0.5, help="Left/right divider as a fraction of image width")
     parser.add_argument("--swap-sides", action="store_true", help="Reverse the camera-to-sensor side mapping")
     args = parser.parse_args()
@@ -181,6 +213,10 @@ def main():
         parser.error("--split must be between 0 and 1")
     if not 0 < args.confidence <= 1:
         parser.error("--confidence must be greater than 0 and at most 1")
+    if not 0 < args.car_confidence <= 1:
+        parser.error("--car-confidence must be greater than 0 and at most 1")
+    if not 0 < args.motorcycle_confidence <= 1:
+        parser.error("--motorcycle-confidence must be greater than 0 and at most 1")
 
     camera = cv2.VideoCapture(args.camera)
     try:
