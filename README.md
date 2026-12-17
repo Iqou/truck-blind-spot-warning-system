@@ -41,7 +41,7 @@ I built this ESP32 and camera prototype as my final project for Application Embe
 | Left and right proximity checks | The ESP32 alternates the ultrasonic sensors and sends a camera request for whichever sides are in range. |
 | Person, car, and motorcycle detection | The preview shows the class, confidence, and side. Each class has an adjustable confidence threshold. |
 | Person warnings | Confirmation lights the matching LED. Both buzzers share a two-beep alert when either side confirms a person. Press **B** in the preview to mute or enable the buzzers. |
-| PIR motion reports | After warm-up, a motion event appears in the terminal and briefly in the preview. |
+| Supporting PIR motion data | After warm-up, a motion event appears in the terminal and briefly in the preview. |
 | Camera-only test | Test YOLO with the webcam alone using `yolo_vehicle_test.py`. |
 
 ## How it works
@@ -51,7 +51,13 @@ I built this ESP32 and camera prototype as my final project for Application Embe
 3. A `PERSON` result on a side that stayed in range turns on that LED and starts the shared buzzer pattern. Car and motorcycle labels appear in the preview and terminal. An in-range object without a supported camera detection leaves the person unconfirmed.
 4. After confirmation is lost, the LED holds for 500 ms and fades over another 500 ms. The buzzer stops when both sides have cleared their hold. A missing frame or inference error yields `UNKNOWN` for the requested side. An ESP32 response timeout clears both alerts immediately.
 
-The distance check keeps model inference idle between nearby-object checks. The camera supplies the object label, and PIR reports movement separately.
+The distance check keeps model inference idle between nearby-object checks. The camera supplies the object label.
+
+### What PIR contributes
+
+The two PIR sensors provide supporting motion data. When the truck is parked, they can flag movement in dim light or just outside the camera frame, within their own coverage. A person standing still can escape detection because PIR responds to changes in infrared radiation. [Panasonic PIR guide](https://na.industrial.panasonic.com/panasonics-pir-motion-sensors)
+
+In our tests, the PIR sensors kept reporting motion whenever the truck moved. As the sensor travels, its view shifts across surfaces at different temperatures and can trigger a motion report. We found that this drawback outweighed the benefit while moving. The prototype logs PIR events for context and uses ultrasonic readings and YOLO person confirmation for the warnings. [Panasonic FAQ on PIR sensors mounted on moving objects](https://industry.panasonic.eu/products/components/sensors/passive-infrared-motion-sensors-papirs/passive-infrared-motion-sensors-faq)
 
 ## System architecture
 
