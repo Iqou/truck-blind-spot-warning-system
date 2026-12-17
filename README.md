@@ -15,7 +15,7 @@ This is my final project for **Application Embedded Systems** (Aplikasi Sistem E
   <tr>
     <td align="center" valign="middle"><a href="docs/assets/pedestrian-detection.webp"><img src="docs/assets/pedestrian-detection.webp" alt="YOLO preview showing a green RIGHT PERSON box and the result R=PERSON" width="250"></a></td>
     <td align="center" valign="middle"><a href="docs/assets/vehicle-detection.webp"><img src="docs/assets/vehicle-detection.webp" alt="Laptop preview with detection boxes beside a parked car, with both visible license plates obscured" width="130"></a></td>
-    <td align="center" valign="middle"><a href="docs/assets/bench-demo.gif"><img src="docs/assets/bench-demo.gif" alt="Looping GIF of the bench test showing the webcam preview, ultrasonic sensors, and warning LED" width="96"></a></td>
+    <td align="center" valign="middle"><a href="docs/assets/bench-demo.gif"><img src="docs/assets/bench-demo.gif" alt="Looping GIF of the bench test showing the webcam preview, ultrasonic sensors, and warning LED" width="120"></a></td>
   </tr>
   <tr>
     <td valign="top">Here, YOLO picked up a person on the right. You can see the green box and the <code>R=PERSON</code> result in the preview.</td>
@@ -58,6 +58,12 @@ Once we moved the truck, the PIR sensors kept reporting motion. As the sensors m
 ## System architecture
 
 ```mermaid
+---
+config:
+  flowchart:
+    nodeSpacing: 42
+    rankSpacing: 42
+---
 flowchart TD
     Range["ESP32 alternates left and right ultrasonic readings"] --> Near{"Any echo within 2–30 cm?"}
     Near -->|No| Range
