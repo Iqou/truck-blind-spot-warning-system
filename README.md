@@ -25,14 +25,11 @@ This is my final project for **Application Embedded Systems** (Aplikasi Sistem E
   </tr>
 </table>
 
-<details>
-<summary>Bench hardware in action</summary>
+### Bench hardware in action
 
-![Short bench clip showing a hand near the ultrasonic sensors and an illuminated warning LED](docs/assets/bench-demo.webp)
+![Looping GIF of the bench test showing the webcam preview, ultrasonic sensors, and warning LED](docs/assets/bench-demo.gif)
 
-*A short clip of the hardware on the bench.*
-
-</details>
+*This is the bench setup we used to check the sensor and LED together.*
 
 ## What it does
 
