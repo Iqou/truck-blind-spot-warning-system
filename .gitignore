@@ -22,3 +22,8 @@ secrets.h
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local agent files and unpublished source assets
+.agents/
+/TUBES.zip
+/docs/assets/originals/

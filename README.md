@@ -1,137 +1,170 @@
 # Truck blind spot warning system
 
-I built this prototype for my Aplikasi Sistem Embedded (Embedded Systems Application) course. I wanted to see whether affordable sensors and a USB camera could warn a driver and nearby road users about someone in a truck's blind spot. In the bench prototype, a nearby obstacle starts a camera check. The LED for that side lights if the camera detects a person there.
+I built this ESP32 and camera prototype as my final project for Application Embedded Systems (Aplikasi Sistem Embedded). It explores how a truck blind-spot warning could distinguish a person from another nearby object. When one of the left or right distance sensors sees an object in range, the ESP32 asks a laptop to check the webcam image with YOLO11n.
 
-## What the prototype does
+[Watch the demo](#project-demonstration) · [Set up and run](#set-up-and-run) · [See the wiring](#hardware-and-connections)
 
-- Two ultrasonic sensors measure left and right proximity. An obstacle in range prompts the ESP32 to request a camera check from the host computer.
-- The host runs YOLO11n for the person class and maps detections to the left or right side of the image. The ESP32 uses the result to control the two active-high LEDs.
-- Two passive infrared (PIR) sensors monitor movement only. The console logs their events, and the preview briefly shows which side moved. The ultrasonic reading and YOLO result drive the LED decision.
-- The LEDs and host preview are the prototype's warning outputs. A dedicated in-cab interface and road-facing warning placement are part of the intended design.
+## Project demonstration
 
-## Hardware and connections
+![Illustrated workflow showing ultrasonic ranging, an ESP32 trigger, YOLO checking the webcam frame, and a right-side person warning](docs/assets/system-workflow.gif)
 
-| Component | Quantity | How it is used |
-| --- | ---: | --- |
-| Classic ESP32 DevKit | 1 | Drives the range sensors and LEDs, reads the PIR inputs, and exchanges messages over USB serial. |
-| HC-SR04 ultrasonic module | 2 | Measures proximity from the time it takes a pulse to return. |
-| PIR sensor | 2 | Reports movement on each side. A stationary person may produce no motion event. The source gives the pin assignments for both modules. |
-| USB webcam | 1 | Supplies frames to the host. Position it so both monitored sides are visible. |
-| Active-high LED | 2 | Gives a visible person warning on the matching side. |
-| Echo voltage divider | 2 | Brings each HC-SR04 echo signal down to the ESP32 input level. |
+*Workflow illustration. The default check range is 2–30 cm on each side.*
 
-| Signal | Left GPIO | Right GPIO |
-| --- | ---: | ---: |
-| HC-SR04 TRIG | 25 | 26 |
-| HC-SR04 ECHO, through individual dividers | 34 | 35 |
-| Warning LED, active high | 18 | 19 |
-| PIR OUT, input pull-down | 32 | 33 |
+<table>
+  <tr>
+    <th width="50%" align="left">Pedestrian detection</th>
+    <th width="50%" align="left">Outdoor vehicle test</th>
+  </tr>
+  <tr>
+    <td valign="top"><a href="docs/assets/pedestrian-detection.webp"><img src="docs/assets/pedestrian-detection.webp" alt="YOLO preview showing a green RIGHT PERSON box and the result R=PERSON" height="240"></a></td>
+    <td valign="top"><a href="docs/assets/vehicle-detection.webp"><img src="docs/assets/vehicle-detection.webp" alt="Laptop preview with detection boxes beside a parked car, with both visible license plates obscured" height="240"></a></td>
+  </tr>
+  <tr>
+    <td valign="top">The preview labels a person on the right and displays the corresponding result.</td>
+    <td valign="top">A USB camera points at a parked car during an outdoor test. The laptop shows the detector overlays.</td>
+  </tr>
+</table>
 
-Use a common ground, a series resistor for each LED, and a separate divider for each 5 V echo line. Verify the supply and output voltage of the PIR modules before wiring their outputs to the ESP32. Exact PIR and camera models, resistor values, and placement dimensions are unrecorded. [ESP32 DevKitC pin reference](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html) · [HC-SR04 wiring guidance](https://make.cs.umass.edu/uc/ultrasonic.html)
+<details>
+<summary>Bench hardware in action</summary>
 
-## Set up and run
+![Short bench clip showing a hand near the ultrasonic sensors and an illuminated warning LED](docs/assets/bench-demo.webp)
 
-1. Install Arduino IDE and the Espressif `esp32` board package. Open [`ultrasonic_yolo.ino`](ultrasonic_yolo/ultrasonic_yolo.ino), select **ESP32 Dev Module** for the classic DevKit, and upload over USB. The checked build used core **3.3.8**. [Espressif installation guide](https://docs.espressif.com/projects/arduino-esp32/en/latest/installing.html)
-2. Connect the webcam to the host computer. Close Arduino Serial Monitor before running the host so Python can open the serial port.
-3. From the repository root, set up Python 3.12 with Ultralytics, OpenCV, and pySerial. These commands use PowerShell.
+*Excerpt from the supplied bench recording.*
 
-   ```powershell
-   py -3.12 -m venv .venv
-   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-   ```
+</details>
 
-4. Download the [official `yolo11n.pt` weights](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11n.pt) and save them next to `yolo_uart.py`. The local weights used in verification match the upstream v8.4.0 asset digest.
-5. Start the host and substitute the ESP32's serial port for `COM3`. Press `q` in the preview to exit.
+## Key features
 
-   ```powershell
-   .\.venv\Scripts\python.exe yolo_uart.py --port COM3
-   ```
+| Feature | What you see |
+| --- | --- |
+| Left and right proximity checks | The ESP32 alternates the ultrasonic sensors and sends a camera request for whichever sides are in range. |
+| Person, car, and motorcycle detection | The preview shows the class, confidence, and side. Each class has an adjustable confidence threshold. |
+| Person warnings | Confirmation lights the matching LED. Both buzzers share a two-beep alert when either side confirms a person. Press **B** in the preview to mute or enable the buzzers. |
+| PIR motion reports | After warm-up, a motion event appears in the terminal and briefly in the preview. |
+| Camera-only test | Test YOLO with the webcam alone using `yolo_vehicle_test.py`. |
 
-The webcam index defaults to `0`. Use `--camera` to select another device. Adjust `--split` if the boundary between sides is off center, or use `--swap-sides` if the camera mapping is reversed. The default split and confidence are both `0.5`. The host requests a capture size of 1024 × 768, which the webcam driver may override.
+## How it works
+
+1. The ESP32 alternates the left and right range readings every 65 ms. An in-range echo lets it send a `CHECK` over USB serial for the relevant side. It keeps one request in flight and spaces requests at least 400 ms apart.
+2. OpenCV keeps the webcam preview live. Each accepted `CHECK` runs YOLO once on the current frame. The center of each detection box determines its side. Python uses detections in the requested zones.
+3. A `PERSON` result on a side that stayed in range turns on that LED and starts the shared buzzer pattern. Car and motorcycle labels appear in the preview and terminal. An in-range object without a supported camera detection leaves the person unconfirmed.
+4. After confirmation is lost, the LED holds for 500 ms and fades over another 500 ms. The buzzer stops when both sides have cleared their hold. A missing frame or inference error yields `UNKNOWN` for the requested side. An ESP32 response timeout clears both alerts immediately.
+
+The distance check keeps model inference idle between nearby-object checks. The camera supplies the object label, and PIR reports movement separately.
 
 ## System architecture
 
 ```mermaid
-flowchart LR
-    US["Two HC-SR04 sensors"] -->|"Left and right range"| ESP["ESP32 DevKit"]
-    PIR["Two PIR sensors"] -->|"Movement edges"| ESP
-    CAM["USB webcam"] -->|"Frames"| HOST["Host computer<br/>OpenCV and YOLO11n"]
-    ESP -->|"USB serial · CHECK"| HOST
-    HOST -->|"USB serial · RESULT"| ESP
-    ESP --> LED["Left and right LEDs"]
-    ESP -->|"USB serial · MOTION"| UI["Host preview and console"]
-    HOST --> UI
-```
-
-## Detection and warning logic
-
-1. The ESP32 initializes the inputs and outputs, turns off both LEDs, and starts serial at 115200 baud. The host sends `READY`, and the ESP32 replies with `ACK`.
-2. The ESP32 alternates sensors at 65 ms intervals to reduce crosstalk. A reading from 2 to 100 cm inclusive makes that side eligible for a check. After sampling both sides, the ESP32 can send one `CHECK` with a sequence number, two side flags, and the latest distances. Requests are spaced at least 400 ms apart, with one in flight.
-3. The host runs YOLO on a webcam frame for each accepted request. It uses the horizontal midpoint of each person box to assign a side and accepts detections on requested sides. It replies with `PERSON`, `NO_PERSON`, `UNKNOWN`, or `NOT_CHECKED` for each side. A missing frame or inference error yields `UNKNOWN` for a requested side.
-4. The ESP32 accepts a well-formed result for the current sequence only. For a side that has stayed in range, `PERSON` turns on its LED and other valid states turn it off. A side going out of range clears its LED and invalidates that side's part of the pending request. A response timeout clears both LEDs. The first inference has an 8 s deadline, which changes to 2.5 s after the first successful inference.
-5. After a 60 s PIR warm-up, the first settled readings establish a baseline. Later rising edges send `MOTION,LEFT` or `MOTION,RIGHT`. The host logs each event and shows recent movement in the preview for 3 s.
-
-```mermaid
 flowchart TD
-    A["Establish READY / ACK over serial"] --> B["Sample both sides alternately"]
-    B --> C{"Any side within 2–100 cm?"}
-    C -->|No| B
-    C -->|Yes| D["Send CHECK when eligible"]
-    D --> E["Run YOLO11n on the webcam frame"]
-    E --> F["Report a state for each side"]
-    D -->|"Deadline expires"| G["Clear both LEDs"]
-    F --> H{"Current result and side still valid?"}
-    H -->|Yes| K{"State is PERSON?"}
-    H -->|No| B
-    K -->|Yes| I["Light the corresponding LED"]
-    K -->|No| J["Clear the corresponding LED"]
-    I --> B
-    J --> B
-    G --> B
-    P["PIR rising edge after warm-up"] --> Q["Log motion and update preview"]
+    Range["ESP32 alternates left and right ultrasonic readings"] --> Near{"Any echo within 2–30 cm?"}
+    Near -->|No| Range
+    Near -->|Yes| Check["Send CHECK over USB serial"]
+    Camera["USB webcam and OpenCV"] --> Vision["YOLO11n checks the requested zones"]
+    Check --> Vision
+    Vision --> Kind{"What did the camera find?"}
+    Kind -->|Person| Person["Send PERSON over serial"]
+    Person --> Alert["Matching LED and shared buzzer pattern"]
+    Kind -->|Car or motorcycle| Vehicle["Show vehicle class in preview and terminal"]
+    Kind -->|No supported detection| Unknown["Report no person confirmed"]
+    Vehicle --> Range
+    Unknown --> Range
+    Alert --> Range
+    Pir["Left and right PIR sensors"] --> Motion["Log MOTION and show it in the preview"]
 ```
 
-## Demonstration and verification
+A frame can contain multiple classes. The serial reply carries a person status per side, while the host shows any vehicle detections independently.
 
-Both Arduino sketches compiled for `esp32:esp32:esp32` with Arduino CLI 1.5.1 and Espressif core 3.3.8. The host loaded the original YOLO11n model and produced these responses in a headless check using the Ultralytics sample image and simulated serial requests.
+## Hardware and connections
 
-```text
-RESULT,17,PERSON,PERSON
-RESULT,18,PERSON,NOT_CHECKED
-RESULT,19,UNKNOWN,NOT_CHECKED
-```
+| Component | Quantity | Purpose |
+| --- | ---: | --- |
+| Classic ESP32 DevKit | 1 | Reads the sensors, drives the warnings, and talks to Python over USB. |
+| HC-SR04 with an echo voltage divider | 2 | Measures proximity in each zone. |
+| HC-SR501 PIR module | 2 | Reports movement in each zone after a 60-second warm-up. |
+| USB webcam | 1 | Supplies the live preview and frames for YOLO. |
+| LED with a 220 Ω series resistor | 2 | Shows a confirmed person on the corresponding side. |
+| D4184 MOSFET module and active buzzers | 1 driver, 2 buzzers | Switches the cabin and rear buzzers together. |
 
-The third request used no frame. The test ran on Python 3.12.0 with Ultralytics 8.4.234, OpenCV 5.1.0.95, and pySerial 3.5. A physical serial loop, camera preview, and warning placement still need bench verification. The original project folder contained no prototype photos or video.
+| Signal | Left GPIO | Right GPIO |
+| --- | ---: | ---: |
+| HC-SR04 TRIG | 25 | 26 |
+| HC-SR04 ECHO through individual dividers | 34 | 35 |
+| Person-warning LED | 18 | 19 |
+| PIR OUT | 32 | 33 |
+| Shared MOSFET control | 23 | 23 |
 
-For a bench demonstration, upload [`ultrasonic_led_test.ino`](ultrasonic_led_test/ultrasonic_led_test.ino) first to check each range sensor and LED within 2–30 cm using Serial Monitor at 115200 baud. Then upload the main sketch and start the host. Trigger each side separately with a person visible in the corresponding half of the preview. Check that the matching LED clears after the person leaves range. Move outside the ultrasonic check area to observe PIR reporting on its own after warm-up.
+Bring each 5 V HC-SR04 echo down to the ESP32's 3.3 V input level with its own divider. Use a shared signal ground for the sensor circuit. GPIO23 goes to the MOSFET module's control input. The sketch uses active-high control. Check that your module accepts a 3.3 V signal and power the two buzzers through the driver at their rated voltage. [HC-SR04 wiring guide](https://make.cs.umass.edu/uc/ultrasonic.html) · [Active buzzer drive notes](https://www.sameskydevices.com/blog/buzzer-basics-technologies-tones-and-driving-circuits)
 
-## Technical limitations
+## Set up and run
 
-- Vehicles can trigger an ultrasonic range check. The visual detector classifies people only.
-- Association is by image half. The camera might see a person elsewhere in the same half as an unrelated ultrasonic obstacle. The image split alone leaves that ambiguity unresolved.
-- Ultrasonic readings depend on sensor placement and the echo returned by a surface. Camera detection depends on visibility and can miss small or occluded people.
-- The 100 cm threshold is a prototype setting. Truck blind spot coverage, warning placement, latency on a vehicle, and performance in traffic remain unvalidated. This coursework prototype is for bench use.
+Use Windows, Python 3.12, and a USB webcam to reproduce the host setup. For the full prototype, install Arduino IDE and the Espressif `esp32` board package. The sketches were built with core 3.3.8 for **ESP32 Dev Module**. [Espressif installation guide](https://docs.espressif.com/projects/arduino-esp32/en/latest/installing.html)
 
-## Research background
+1. Clone the repository and install the Python packages in PowerShell.
 
-Using range to trigger inference lets the ESP32 handle echo timing and keeps the model on the host. The camera adds a person label to a side check, while PIR records when movement occurs.
+   ```powershell
+   git clone https://github.com/Iqou/truck-blind-spot-warning-system.git
+   cd truck-blind-spot-warning-system
+   py -3.12 -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+   ```
 
-- Jansen and Varotto studied where truck drivers looked for cyclists at intersections, giving context for the project's goal of making nearby people easier to notice. [Caught in the blind spot of a truck (2022)](https://doi.org/10.1016/j.aap.2022.106759)
-- Tomasch and Smit studied an aftermarket warning system on heavy goods vehicles and buses in regular use. Their study illustrates the field evidence needed to assess a driver warning beyond a bench demonstration. [Naturalistic driving study on blind spot monitoring (2023)](https://doi.org/10.1016/j.aap.2023.107242)
-- Jeong and Kim studied multi-directional ultrasonic coverage on heavy vehicles, including tests under adverse weather. Their vehicle-specific layouts put the prototype's two fixed measurement points in context. [Empirical validation of multidirectional ultrasonic detection (2025)](https://doi.org/10.3390/s25175287)
-- Dollár and colleagues evaluated camera pedestrian detectors by factors such as pedestrian size and occlusion. These factors matter when positioning the webcam and evaluating missed detections. [Pedestrian detection benchmark (2012)](https://doi.org/10.1109/TPAMI.2011.155)
-- Aulia Rahmi and Yusfi used an ESP32-CAM, a trained YOLO model, and MQTT in a truck blind spot prototype. This project uses a USB webcam, pretrained YOLO11n on a host computer, and USB serial for the two side checks. [Truck blind spot detection with computer vision and ultrasonic sensing (2026)](https://doi.org/10.25077/jfu.15.5.490-496.2026)
+2. Download the [official YOLO11n weights](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11n.pt) and save `yolo11n.pt` beside the Python scripts.
 
-## Repository structure
+3. To test the camera without the ESP32, run the command below. Use `--camera 0` if your webcam is camera 0.
 
-| File | Purpose |
+   ```powershell
+   .\.venv\Scripts\python.exe yolo_vehicle_test.py --camera 1
+   ```
+
+4. For the full system, wire the ESP32, upload [`ultrasonic_yolo.ino`](ultrasonic_yolo/ultrasonic_yolo.ino), and close Arduino Serial Monitor. Substitute your ESP32 port for `COM3`.
+
+   ```powershell
+   .\.venv\Scripts\python.exe yolo_uart.py --port COM3 --camera 1
+   ```
+
+Press **q** in either preview to exit. The scripts request 1024 × 768 capture. Use `--camera-size` to request another mode, `--split` to move the center boundary, or `--swap-sides` if the camera mapping is reversed.
+
+| Script | Confidence defaults and controls |
 | --- | --- |
-| [`ultrasonic_yolo/ultrasonic_yolo.ino`](ultrasonic_yolo/ultrasonic_yolo.ino) | Main ESP32 sketch for ranging, LED decisions, PIR events, and serial exchange |
-| [`yolo_uart.py`](yolo_uart.py) | Webcam capture, host inference, preview, and UART replies |
-| [`ultrasonic_led_test/ultrasonic_led_test.ino`](ultrasonic_led_test/ultrasonic_led_test.ino) | Standalone test for the ultrasonic sensors and LEDs |
-| [`requirements.txt`](requirements.txt) | Python package requirements |
-| [`.gitignore`](.gitignore) | Local model weights, environments, and build output exclusions |
+| `yolo_vehicle_test.py` | 0.30 for each class. `--confidence` sets the shared fallback. Override it per class with `--person-confidence`, `--car-confidence`, or `--motorcycle-confidence`. |
+| `yolo_uart.py` | 0.50 for person and 0.70 for each vehicle class. Use the same three per-class flags. `--confidence` is also accepted for people. |
 
-## Acknowledgments and licensing
+For a separate wiring check, upload [`ultrasonic_led_test.ino`](ultrasonic_led_test/ultrasonic_led_test.ino) and open Serial Monitor at 115200 baud. An obstacle from 2 to 30 cm should light the corresponding LED. Reload the main sketch before running the UART host.
 
-The project uses [Arduino-ESP32](https://github.com/espressif/arduino-esp32), [OpenCV for Python](https://github.com/opencv/opencv-python), [pySerial](https://pyserial.readthedocs.io/en/latest/), and [Ultralytics YOLO11](https://docs.ultralytics.com/models/yolo11). The weights come from Ultralytics under its [upstream licensing terms](https://www.ultralytics.com/license). The supplied coursework source had no project license.
+## Technology stack
+
+| Technology | Role |
+| --- | --- |
+| Arduino-ESP32 | Sensor timing, alert outputs, and USB serial messages. |
+| Python and pySerial | Receives requests and returns person results. |
+| OpenCV | Reads the webcam and draws the left/right overlay and detection boxes. |
+| Ultralytics YOLO11n | Detects people, cars, and motorcycles using pretrained weights. |
+
+## Project structure
+
+| Path | Purpose |
+| --- | --- |
+| [`ultrasonic_yolo/`](ultrasonic_yolo/) | Main ESP32 sketch with ranging, motion reports, and warning logic. |
+| [`ultrasonic_led_test/`](ultrasonic_led_test/) | Standalone sensor and LED wiring check. |
+| [`yolo_uart.py`](yolo_uart.py) | Sensor-triggered webcam inference, preview, and serial replies. |
+| [`yolo_vehicle_test.py`](yolo_vehicle_test.py) | Continuous camera-only test for the three classes. |
+| [`requirements.txt`](requirements.txt) | Python dependencies. |
+| [`docs/assets/`](docs/assets/) | Optimized demonstration images and animations. |
+
+## Limitations and future improvements
+
+- The camera and ultrasonic sensor agree at the zone level. A person and a separate nearby object can occupy the same half of the image.
+- Camera labels depend on light, angle, occlusion, and object size. The outdoor example documents a test scene. Accuracy across conditions is still unmeasured.
+- The 30 cm range and warning placement are bench settings. Full-size truck coverage and driving performance still need validation.
+- A next bench test could record missed detections, false alerts, and response times across both zones, different lighting conditions, and a set of vehicle and non-vehicle objects.
+
+## Further reading
+
+- Driver visual attention and cyclists near trucks. [Jansen and Varotto, 2022](https://doi.org/10.1016/j.aap.2022.106759)
+- Field evaluation of a heavy-vehicle warning system. [Tomasch and Smit, 2023](https://doi.org/10.1016/j.ssci.2023.107242)
+- Ultrasonic coverage on heavy vehicles. [Jeong and Kim, 2025](https://doi.org/10.3390/s25175287)
+- Camera pedestrian detection under occlusion and at different scales. [Dollár et al., 2012](https://doi.org/10.1109/TPAMI.2011.155)
+- A related truck blind-spot detection prototype. [Rahmi and Yusfi, 2026](https://doi.org/10.25077/jfu.15.5.490-496.2026)
+
+The project source is published without a license declaration. [Ultralytics model licensing](https://www.ultralytics.com/license) applies to the upstream weights.
