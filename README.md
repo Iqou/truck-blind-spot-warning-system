@@ -1,6 +1,6 @@
 # Truck blind spot warning system
 
-I built this ESP32 and camera prototype as my final project for Application Embedded Systems (Aplikasi Sistem Embedded). It explores how a truck blind-spot warning could distinguish a person from another nearby object. When one of the left or right distance sensors sees an object in range, the ESP32 asks a laptop to check the webcam image with YOLO11n.
+This is my final project for **Application Embedded Systems** (Aplikasi Sistem Embedded). I wanted to find out if two ultrasonic sensors and a webcam could help spot a person in a truck's blind spot. I set up an ESP32 to measure distance on each side and ask YOLO11n to check the webcam whenever something comes close.
 
 [Watch the demo](#project-demonstration) · [Set up and run](#set-up-and-run) · [See the wiring](#hardware-and-connections)
 
@@ -8,7 +8,7 @@ I built this ESP32 and camera prototype as my final project for Application Embe
 
 ![Illustrated workflow showing ultrasonic ranging, an ESP32 trigger, YOLO checking the webcam frame, and a right-side person warning](docs/assets/system-workflow.gif)
 
-*Workflow illustration. The default check range is 2–30 cm on each side.*
+*An illustration of one check. The default range is 2–30 cm on either side.*
 
 <table>
   <tr>
@@ -20,8 +20,8 @@ I built this ESP32 and camera prototype as my final project for Application Embe
     <td valign="top"><a href="docs/assets/vehicle-detection.webp"><img src="docs/assets/vehicle-detection.webp" alt="Laptop preview with detection boxes beside a parked car, with both visible license plates obscured" height="240"></a></td>
   </tr>
   <tr>
-    <td valign="top">The preview labels a person on the right and displays the corresponding result.</td>
-    <td valign="top">A USB camera points at a parked car during an outdoor test. The laptop shows the detector overlays.</td>
+    <td valign="top">Here, YOLO picked up a person on the right. You can see the green box and the <code>R=PERSON</code> result in the preview.</td>
+    <td valign="top">We pointed the webcam at a parked car to see how the detector behaved outdoors. The laptop shows YOLO's boxes during the test.</td>
   </tr>
 </table>
 
@@ -30,34 +30,34 @@ I built this ESP32 and camera prototype as my final project for Application Embe
 
 ![Short bench clip showing a hand near the ultrasonic sensors and an illuminated warning LED](docs/assets/bench-demo.webp)
 
-*Excerpt from the supplied bench recording.*
+*A short clip of the hardware on the bench.*
 
 </details>
 
-## Key features
+## What it does
 
 | Feature | What you see |
 | --- | --- |
-| Left and right proximity checks | The ESP32 alternates the ultrasonic sensors and sends a camera request for whichever sides are in range. |
+| Left and right proximity checks | The ESP32 takes turns reading the distance sensors and asks for a camera check when something comes close. |
 | Person, car, and motorcycle detection | The preview shows the class, confidence, and side. Each class has an adjustable confidence threshold. |
 | Person warnings | Confirmation lights the matching LED. Both buzzers share a two-beep alert when either side confirms a person. Press **B** in the preview to mute or enable the buzzers. |
 | Supporting PIR motion data | After warm-up, a motion event appears in the terminal and briefly in the preview. |
-| Camera-only test | Test YOLO with the webcam alone using `yolo_vehicle_test.py`. |
+| Camera-only test | Run `yolo_vehicle_test.py` to see what YOLO picks up using just the webcam. |
 
 ## How it works
 
-1. The ESP32 alternates the left and right range readings every 65 ms. An in-range echo lets it send a `CHECK` over USB serial for the relevant side. It keeps one request in flight and spaces requests at least 400 ms apart.
-2. OpenCV keeps the webcam preview live. Each accepted `CHECK` runs YOLO once on the current frame. The center of each detection box determines its side. Python uses detections in the requested zones.
-3. A `PERSON` result on a side that stayed in range turns on that LED and starts the shared buzzer pattern. Car and motorcycle labels appear in the preview and terminal. An in-range object without a supported camera detection leaves the person unconfirmed.
+1. The ESP32 takes turns pinging the left and right sensors, 65 ms apart. If something is in range, it sends a `CHECK` to Python over USB serial for the side that saw it. It handles one request at a time and leaves at least 400 ms between them.
+2. The webcam preview stays live. When Python gets a `CHECK`, YOLO looks at one frame. The center of each box tells the script which side the detection belongs to, and Python uses the boxes from the requested zones.
+3. If YOLO finds a person on a side that stayed in range, that LED lights up and the buzzers beep. Cars and motorcycles show up in the preview and terminal. An echo on its own tells us there's an obstacle, with a person still unconfirmed.
 4. After confirmation is lost, the LED holds for 500 ms and fades over another 500 ms. The buzzer stops when both sides have cleared their hold. A missing frame or inference error yields `UNKNOWN` for the requested side. An ESP32 response timeout clears both alerts immediately.
 
-The distance check keeps model inference idle between nearby-object checks. The camera supplies the object label.
+Using distance as the trigger lets me keep the preview open and run the model only when there's something nearby to check.
 
 ### What PIR contributes
 
-The two PIR sensors provide supporting motion data. When the truck is parked, they can flag movement in dim light or just outside the camera frame, within their own coverage. A person standing still can escape detection because PIR responds to changes in infrared radiation. [Panasonic PIR guide](https://na.industrial.panasonic.com/panasonics-pir-motion-sensors)
+I tried the two PIR sensors to get an extra clue that something moved. When the truck is parked, they can pick up motion in dim light or just outside the camera frame, as long as it's within their range. A person standing still can be missed because PIR responds to changes in infrared radiation. [Panasonic PIR guide](https://na.industrial.panasonic.com/panasonics-pir-motion-sensors)
 
-In our tests, the PIR sensors kept reporting motion whenever the truck moved. As the sensor travels, its view shifts across surfaces at different temperatures and can trigger a motion report. We found that this drawback outweighed the benefit while moving. The prototype logs PIR events for context and uses ultrasonic readings and YOLO person confirmation for the warnings. [Panasonic FAQ on PIR sensors mounted on moving objects](https://industry.panasonic.eu/products/components/sensors/passive-infrared-motion-sensors-papirs/passive-infrared-motion-sensors-faq)
+Once we moved the truck, the PIR sensors kept reporting motion. As the sensors move, they see different surfaces and temperatures, which can trigger a report on its own. For us, that made PIR much less useful while the truck was moving. I kept the readings as supporting motion data. The distance sensors and YOLO still decide when to turn on the warning. [Panasonic FAQ on PIR sensors mounted on moving objects](https://industry.panasonic.eu/products/components/sensors/passive-infrared-motion-sensors-papirs/passive-infrared-motion-sensors-faq)
 
 ## System architecture
 
@@ -104,7 +104,7 @@ Bring each 5 V HC-SR04 echo down to the ESP32's 3.3 V input level with its own d
 
 ## Set up and run
 
-Use Windows, Python 3.12, and a USB webcam to reproduce the host setup. For the full prototype, install Arduino IDE and the Espressif `esp32` board package. The sketches were built with core 3.3.8 for **ESP32 Dev Module**. [Espressif installation guide](https://docs.espressif.com/projects/arduino-esp32/en/latest/installing.html)
+I used Windows, Python 3.12, and a USB webcam. For the full setup, install Arduino IDE and the Espressif `esp32` board package. I built the sketches with core 3.3.8 for **ESP32 Dev Module**. [Espressif installation guide](https://docs.espressif.com/projects/arduino-esp32/en/latest/installing.html)
 
 1. Clone the repository and install the Python packages in PowerShell.
 
@@ -117,7 +117,7 @@ Use Windows, Python 3.12, and a USB webcam to reproduce the host setup. For the 
 
 2. Download the [official YOLO11n weights](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11n.pt) and save `yolo11n.pt` beside the Python scripts.
 
-3. To test the camera without the ESP32, run the command below. Use `--camera 0` if your webcam is camera 0.
+3. Try the camera on its own first. Use `--camera 0` if your webcam is camera 0.
 
    ```powershell
    .\.venv\Scripts\python.exe yolo_vehicle_test.py --camera 1
@@ -158,12 +158,12 @@ For a separate wiring check, upload [`ultrasonic_led_test.ino`](ultrasonic_led_t
 | [`requirements.txt`](requirements.txt) | Python dependencies. |
 | [`docs/assets/`](docs/assets/) | Optimized demonstration images and animations. |
 
-## Limitations and future improvements
+## What I learned and what I'd test next
 
-- The camera and ultrasonic sensor agree at the zone level. A person and a separate nearby object can occupy the same half of the image.
-- Camera labels depend on light, angle, occlusion, and object size. The outdoor example documents a test scene. Accuracy across conditions is still unmeasured.
-- The 30 cm range and warning placement are bench settings. Full-size truck coverage and driving performance still need validation.
-- A next bench test could record missed detections, false alerts, and response times across both zones, different lighting conditions, and a set of vehicle and non-vehicle objects.
+- A distance reading and a YOLO box can agree on the side even if they come from two different objects. That's a limitation of splitting the image into two zones.
+- Lighting, camera angle, and the size of the object in the frame can change what YOLO sees. The outdoor photo shows one test setup. I'd need more runs to measure accuracy.
+- I used 30 cm for the bench setup. Checking coverage and alert placement on a full-size truck would be a separate test.
+- Next, I'd log false alerts, missed detections, and response times on both sides, with different lighting and a mix of vehicles and everyday objects.
 
 ## Further reading
 
