@@ -6,30 +6,27 @@ This is my final project for **Application Embedded Systems** (Aplikasi Sistem E
 
 ## Project demonstration
 
-![Illustrated workflow showing ultrasonic ranging, an ESP32 trigger, YOLO checking the webcam frame, and a right-side person warning](docs/assets/system-workflow.gif)
-
-*An illustration of one check. The default range is 2–30 cm on either side.*
-
 <table>
   <tr>
-    <th width="50%" align="left">Pedestrian detection</th>
-    <th width="50%" align="left">Outdoor vehicle test</th>
+    <th width="34%" align="center">Pedestrian detection</th>
+    <th width="33%" align="center">Outdoor vehicle test</th>
+    <th width="33%" align="center">Bench demo</th>
   </tr>
   <tr>
-    <td valign="top"><a href="docs/assets/pedestrian-detection.webp"><img src="docs/assets/pedestrian-detection.webp" alt="YOLO preview showing a green RIGHT PERSON box and the result R=PERSON" height="240"></a></td>
-    <td valign="top"><a href="docs/assets/vehicle-detection.webp"><img src="docs/assets/vehicle-detection.webp" alt="Laptop preview with detection boxes beside a parked car, with both visible license plates obscured" height="240"></a></td>
+    <td align="center" valign="middle"><a href="docs/assets/pedestrian-detection.webp"><img src="docs/assets/pedestrian-detection.webp" alt="YOLO preview showing a green RIGHT PERSON box and the result R=PERSON" width="250"></a></td>
+    <td align="center" valign="middle"><a href="docs/assets/vehicle-detection.webp"><img src="docs/assets/vehicle-detection.webp" alt="Laptop preview with detection boxes beside a parked car, with both visible license plates obscured" width="130"></a></td>
+    <td align="center" valign="middle"><a href="docs/assets/bench-demo.gif"><img src="docs/assets/bench-demo.gif" alt="Looping GIF of the bench test showing the webcam preview, ultrasonic sensors, and warning LED" width="96"></a></td>
   </tr>
   <tr>
     <td valign="top">Here, YOLO picked up a person on the right. You can see the green box and the <code>R=PERSON</code> result in the preview.</td>
     <td valign="top">We pointed the webcam at a parked car to see how the detector behaved outdoors. The laptop shows YOLO's boxes during the test.</td>
+    <td valign="top">This is the bench setup we used to check the sensor and LED together.</td>
   </tr>
 </table>
 
-### Bench hardware in action
+![Illustrated workflow showing ultrasonic ranging, an ESP32 trigger, YOLO checking the webcam frame, and a right-side person warning](docs/assets/system-workflow.gif)
 
-![Looping GIF of the bench test showing the webcam preview, ultrasonic sensors, and warning LED](docs/assets/bench-demo.gif)
-
-*This is the bench setup we used to check the sensor and LED together.*
+*An illustration of one check. The default range is 2–30 cm on either side.*
 
 ## What it does
 
