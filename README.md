@@ -53,6 +53,8 @@ This is my final project for **Application Embedded Systems** (Aplikasi Sistem E
 
 Using distance as the trigger lets me keep the preview open and run the model only when there's something nearby to check.
 
+I planned for two buzzers so people inside and outside the truck could hear the warning. One is for the truck driver in the cab. The other is meant to face outward to let a nearby driver or rider know they may be in the blind spot. Both beep together when the prototype confirms a person.
+
 ### What PIR contributes
 
 I tried the two PIR sensors to get an extra clue that something moved. When the truck is parked, they can pick up motion in dim light or just outside the camera frame, as long as it's within their range. A person standing still can be missed because PIR responds to changes in infrared radiation. [Panasonic PIR guide](https://na.industrial.panasonic.com/panasonics-pir-motion-sensors)
